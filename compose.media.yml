@@ -15,9 +15,15 @@ services:
       OPENVPN_USER_SECRETFILE: /run/secrets/nord_user
       OPENVPN_PASSWORD_SECRETFILE: /run/secrets/nord_password
       SERVER_COUNTRIES: ${MEDIA_VPN_COUNTRIES:-United States}
+      SERVER_CATEGORIES: "Standard VPN servers"
+      UPDATER_PERIOD: 480h
       FIREWALL: "on"
       FIREWALL_INPUT_PORTS: "8081"
       HTTP_CONTROL_SERVER_ADDRESS: 127.0.0.1:8000
+    healthcheck:
+      start_period: 2m
+    volumes:
+      - gluetun-state:/gluetun
     secrets:
       - nord_user
       - nord_password
@@ -56,6 +62,9 @@ services:
       - ./media/resolv.conf:/etc/resolv.conf:ro
     stop_grace_period: 1m
     restart: unless-stopped
+
+volumes:
+  gluetun-state:
 
 secrets:
   nord_user:

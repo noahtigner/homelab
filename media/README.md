@@ -27,8 +27,9 @@ NordVPN says its standard servers support P2P. The country filter lets Gluetun f
    function media { docker compose --env-file .env.media -f compose.media.yml @args }
    media config --quiet
    media pull
+   media run --rm --no-deps gluetun update -enduser -providers nordvpn
    docker stop --time 60 qbittorrent
-   media up -d --wait --wait-timeout 120 gluetun
+   media up -d --wait --wait-timeout 180 gluetun
    media exec -T gluetun ip -4 addr show tun0
    media up -d --wait
    media ps
@@ -68,7 +69,7 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8081:127.0.0.1:8081 USER@DELL_LA
 
    ```powershell
    media exec -T qbittorrent curl -4fsS --max-time 5 https://1.1.1.1/cdn-cgi/trace
-   media exec -T gluetun sh -ec 'kill -STOP $(pidof openvpn) && ip link set tun0 down'
+   media exec -T gluetun sh -ec 'kill -STOP $(pidof openvpn2.6) && ip link set tun0 down'
    media exec -T gluetun ip link show tun0
    media exec -T qbittorrent curl -4fsS --max-time 5 https://1.1.1.1/cdn-cgi/trace
    media exec -T qbittorrent curl -4fsS --interface eth0 --max-time 5 https://1.1.1.1/cdn-cgi/trace
@@ -83,9 +84,20 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8081:127.0.0.1:8081 USER@DELL_LA
 
 ## Maintenance and recovery
 
+Gluetun stores the NordVPN endpoint catalog in the `gluetun-state` volume and refreshes it every 480 hours of uptime. If it repeatedly times out during the OpenVPN handshake, refresh the catalog manually with the updater command above while Gluetun is stopped. Recreate both services together afterwards. The health check allows up to two minutes of startup grace and can report healthy as soon as the tunnel is ready.
+
 After changing versions, pull the reviewed tags and run `media up -d --force-recreate --wait gluetun qbittorrent`. Compose checks Gluetun health during startup. Docker restart policies also apply when the daemon returns. An engine restart does not replay Compose health ordering, so check both containers after a reboot. Docker Desktop must actually start. Verify its sign-in startup setting and schedule a reboot when convenient. Check the stack before resuming jobs and repeat the namespace and negative probes. For unattended operation verify recovery before anyone signs in. [Compose dependency ordering](https://docs.docker.com/compose/how-tos/startup-order/)
 
 If startup stalls, use `media ps -a`, check the two secret files exist, verify TUN is present, and confirm the selected country has OpenVPN candidates. Inspect specific health status locally. Avoid sharing raw logs, full container inspection or the private profile. A bind error on 8081 usually means the old client is still running. If recovery fails, stop only the media project and preserve its bind mounts. Restore the private config backup before downgrading a migrated profile. Restarting the legacy client restores its original all-interface port bindings and routing.
+
+### Dell verification on December 2, 2026
+
+- The bundled NordVPN catalog was 986 days older than the updated data. The refreshed catalog restored production OpenVPN connectivity. The client shared Gluetun’s exit IP through `tun0`, and the Dell used a different exit IP.
+- With `tun0` down, IPv4 requests through the default route and explicitly through `eth0` both timed out from a probe in the shared namespace. A DNS lookup also failed. The Dell stayed online with the same public IPv4 address.
+- A short outbound capture on `eth0` during DNS and HTTPS requests showed OpenVPN transport and local Web UI responses, with zero DNS or IPv6 packets. The literal IPv6 connectivity probe failed.
+- Invalid test credentials left Gluetun unhealthy and qBittorrent unstarted. The production Web UI loaded on localhost, denied anonymous API access, and rejected an unexpected Host header. A connection to the Dell’s LAN address failed when tested from the Dell.
+- qBittorrent downloaded the Debian 13.8.0 netinst ISO and matched Debian’s published SHA-256. The ISO, queue entry, and tunnel binding survived paired recreation. A Compose restart restored the VPN and client.
+- Docker Desktop is set to start at Windows sign-in. Both containers use `unless-stopped`. To test reboot recovery, reboot during a maintenance window, sign in, wait for Docker Desktop, then run `media ps` and repeat the exit-IP and Web UI access checks. Recovery before Windows sign-in remains unverified.
 
 ## Future Radarr and Sonarr
 
