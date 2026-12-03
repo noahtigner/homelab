@@ -1,0 +1,64 @@
+name: homelab-media
+services:
+  gluetun:
+    image: qmcgaw/gluetun:v3.41.3
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+    environment:
+      VPN_SERVICE_PROVIDER: nordvpn
+      VPN_TYPE: openvpn
+      VPN_INTERFACE: tun0
+      OPENVPN_USER_SECRETFILE: /run/secrets/nord_user
+      OPENVPN_PASSWORD_SECRETFILE: /run/secrets/nord_password
+      SERVER_COUNTRIES: ${MEDIA_VPN_COUNTRIES:-United States}
+      FIREWALL: "on"
+      FIREWALL_INPUT_PORTS: "8081"
+      HTTP_CONTROL_SERVER_ADDRESS: 127.0.0.1:8000
+    secrets:
+      - nord_user
+      - nord_password
+    ports:
+      - "127.0.0.1:8081:8081/tcp"
+    restart: unless-stopped
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:version-5.3.1_v2.1.3
+    network_mode: "service:gluetun"
+    cap_drop:
+      - NET_RAW
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      gluetun:
+        condition: service_healthy
+        restart: true
+    entrypoint: ["/bin/sh", "/media-start.sh"]
+    environment:
+      PUID: ${MEDIA_UID:-1000}
+      PGID: ${MEDIA_GID:-1000}
+      TZ: ${MEDIA_TZ:-Etc/UTC}
+      WEBUI_PORT: "8081"
+      TORRENTING_PORT: "6881"
+    volumes:
+      - type: bind
+        source: ${MEDIA_CONFIG_DIR:?Set the existing local config directory}
+        target: /config
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${MEDIA_DOWNLOAD_DIR:?Set the existing local downloads directory}
+        target: /media/dl
+        bind: { create_host_path: false }
+      - ./media/start.sh:/media-start.sh:ro
+      - ./media/resolv.conf:/etc/resolv.conf:ro
+    stop_grace_period: 1m
+    restart: unless-stopped
+
+secrets:
+  nord_user:
+    file: ./secrets/media/nord_user
+  nord_password:
+    file: ./secrets/media/nord_password

@@ -11,6 +11,8 @@
 
 # Services:
 
+The dedicated download server uses a separate Compose project. See the [media setup and verification guide](media/README.md) for qBittorrent and Gluetun.
+
 - [x] [Plex](https://www.plex.tv/) - Media Streaming Service
 - [x] [Pi-hole](https://pi-hole.net/) - Network-wide ad blocking & tracking prevention
 - [x] REST API - API for homelab services, built with [FastAPI](https://fastapi.tiangolo.com/)
