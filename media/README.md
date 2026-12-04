@@ -1,18 +1,18 @@
 # Download server
 
-Run these PowerShell commands from the repository root on the Dell. Docker Desktop must use Linux containers. [`compose.media.yml`](../compose.media.yml) defines Gluetun, qBittorrent, Radarr, Sonarr, and Prowlarr in the `homelab-media` project. Gluetun runs NordVPN OpenVPN, its firewall, and its encrypted DNS resolver. qBittorrent shares that network namespace and binds BitTorrent to `tun0`. Gluetun publishes the qBittorrent Web UI on `127.0.0.1:8081`. Its control API listens on loopback inside the namespace. The Arr apps use the ordinary Docker bridge and publish their own Web UIs on localhost.
+Run these PowerShell commands from the repository root on the Dell. Docker Desktop must use Linux containers. [`compose.media.yml`](../compose.media.yml) defines Gluetun, qBittorrent, Radarr, Sonarr, Prowlarr, and Seerr in the `homelab-media` project. Gluetun runs NordVPN OpenVPN, its firewall, and its encrypted DNS resolver. qBittorrent shares that network namespace and binds BitTorrent to `tun0`. Gluetun publishes the qBittorrent Web UI on `127.0.0.1:8081`. Its control API listens on loopback inside the namespace. The Arr apps and Seerr use the ordinary Docker bridge. See the [Seerr guide](seerr.md) for its port 5055 and LAN firewall settings.
 
 NordVPN says its standard servers support P2P. The country filter lets Gluetun fail over among candidates. The pinned images can be upgraded independently after a backup. [NordVPN P2P support](https://support.nordvpn.com/hc/en-us/articles/45840292778897-I-can-t-find-NordVPN-P2P-servers) · [Gluetun NordVPN options](https://github.com/qdm12/gluetun-wiki/blob/main/setup/providers/nordvpn.md) · [LinuxServer qBittorrent](https://docs.linuxserver.io/images/docker-qbittorrent/)
 
 ## Start the stack
 
-With `.env.media` and the secrets already configured, start all five services:
+With `.env.media` and the secrets already configured, start all six services:
 
 ```powershell
 docker compose --env-file .env.media -f compose.media.yml up -d --wait --wait-timeout 180
 ```
 
-Use the same project and environment file on an existing deployment. The named volumes and bind mounts carry over from the earlier split configuration. Sonarr and Radarr require working Synology mounts to start. When the NAS is offline, append `gluetun qbittorrent prowlarr` to the startup command to target those services.
+Use the same project and environment file on an existing deployment. The named volumes and bind mounts carry over from the earlier split configuration. Sonarr and Radarr require working Synology mounts to start. When the NAS is offline, append `gluetun qbittorrent prowlarr seerr` to start the services that have local storage. Seerr needs the Arr services available to send requests.
 
 Define this helper for the shorter commands in the rest of this guide:
 

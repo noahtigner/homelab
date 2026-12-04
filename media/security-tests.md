@@ -158,6 +158,10 @@ media exec -T prowlarr sh -c 'curl -sS --connect-timeout 4 --max-time 10 -D - -o
 
 DNS failures, connection timeouts, TLS failures, HTTP 429 and HTTP 403 are distinct results. A `cf-mitigated: challenge` header confirms a Cloudflare challenge. A plain Cloudflare 403 can be a separate access block, and the site’s response may not reveal the rule. Prefer official API or RSS access when the provider offers it. [Cloudflare challenge detection](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/)
 
+## Seerr access
+
+Check `media ps seerr` for the configured port 5055 binding and `docker inspect --format '{{.HostConfig.NetworkMode}}' homelab-media-seerr-1` for `homelab-media_default`. Verify a signed-out browser requires login. When Seerr is enabled on Ethernet, check the [port-specific firewall rules](seerr.md#lan-access) and test from both an allowed and a disallowed network.
+
 ## Dell result on December 3, 2026
 
 Windows and the Arr apps shared the ordinary exit, and qBittorrent used Gluetun’s separate exit and `tun0` peer sockets. During an observed tunnel outage, the IPv4, DNS and IPv6 probes failed while Windows and Prowlarr stayed online. The bridge capture had zero outbound DNS or IPv6 packets with the tunnel up or down. Gluetun recovered and qBittorrent again matched its VPN exit. No native torrent client was detected.

@@ -15,7 +15,7 @@ On the Dell, `/media/dl` maps to `C:\media\dl`. Each Arr movie or TV container s
 
 ## Start and secure the apps
 
-Set the Synology LAN address, export, case-sensitive movie and TV subdirectories, and Arr service account IDs in `.env.media`. See [the environment template](../.env.example). The [standard startup command](README.md#start-the-stack) starts all five services. To start or update just the Arr services, run this from the checkout root in PowerShell:
+Set the Synology LAN address, export, case-sensitive movie and TV subdirectories, and Arr service account IDs in `.env.media`. See [the environment template](../.env.example). The [standard startup command](README.md#start-the-stack) starts the full media stack. To start or update just the Arr services, run this from the checkout root in PowerShell:
 
 ```powershell
 function media { docker compose --env-file .env.media -f compose.media.yml @args }
@@ -90,5 +90,7 @@ Use the [media security test runbook](security-tests.md) to verify Arr egress, P
 - Use **System → Backup** in each app, then download the ZIP to protected local storage. The archives contain database settings and secrets. Keep each ZIP with its app name and image version. Restore with **System → Backup → Restore** on the corresponding version.
 - To update, back up the three apps, change their image tags in `compose.media.yml`, then run `media pull radarr sonarr prowlarr` and `media up -d --wait --wait-timeout 180 radarr sonarr prowlarr`. Retest authentication, root folder access, and integrations.
 - To roll back an update, restore the previous image tags and the corresponding backups. To stop just the Arr apps, run `media stop radarr sonarr prowlarr`. Preserve the named configuration volumes during maintenance.
+
+See the [Seerr guide](seerr.md#quality-import-and-seeding-audit) for the current 1080p and 4K profile audit and how request quality, local retention, and seeding fit together.
 
 [LinuxServer Radarr](https://docs.linuxserver.io/images/docker-radarr/) · [LinuxServer Sonarr](https://docs.linuxserver.io/images/docker-sonarr/) · [LinuxServer Prowlarr](https://docs.linuxserver.io/images/docker-prowlarr/)
