@@ -32,7 +32,23 @@
 - [x] [Slack](https://slack.com/) Bot - Bot for interacting with homelab services
 - [x] [Redis Cache](https://redis.io/) - Cache for homelab services
 - [x] [go-autocomplete](https://github.com/noahtigner/go-autocomplete) - IMDb title autocomplete and substring search service
+- [x] [Gluetun](https://github.com/qdm12/gluetun-wiki) - VPN gateway for qBittorrent
+- [x] [qBittorrent](https://www.qbittorrent.org/) - BitTorrent downloads and seeding through Gluetun
+- [x] [Radarr](https://radarr.video/) - Movie downloads and library management
+- [x] [Sonarr](https://sonarr.tv/) - TV downloads and library management
+- [x] [Prowlarr](https://prowlarr.com/) - Indexer management for Radarr and Sonarr
+- [x] [Seerr](https://docs.seerr.dev/) - Movie and TV requests for Plex users
 - [ ] DB
+
+## Download server
+
+The Dell runs Gluetun, qBittorrent, Radarr, Sonarr, Prowlarr, and Seerr in the [media Compose project](compose.media.yml). From this checkout on the Dell, start the configured stack with:
+
+```powershell
+docker compose --env-file .env.media -f compose.media.yml up -d --wait --wait-timeout 180
+```
+
+See the [media setup guide](media/README.md) for environment settings, secrets, and recovery. [Arr configuration](media/arr.md) covers the Synology libraries and indexers. [Seerr setup](media/seerr.md) covers Plex sign-in, requests, quality profiles, and backups. [Security tests](media/security-tests.md) covers VPN routing and leak checks.
 
 ## Pi-hole dashboard
 
@@ -179,3 +195,6 @@ Configure the Cloudflare tunnel's public hostname with service URL `http://go_au
 <a href="https://traefik.io/"><img alt="Traefik" src="https://doc.traefik.io/traefik/assets/img/traefik.logo.png" height="32" /></a>
 <a href="https://slack.com/"><img alt="Slack" src="https://a.slack-edge.com/80588/marketing/img/icons/icon_slack_hash_colored.png" height="32" /></a>
 <a href="https://redis.io/"><img alt="Redis" src="https://github.com/noahtigner/homelab/blob/main/dashboard/public/redis.svg" height="32" /></a>
+
+The download server uses [Gluetun](https://github.com/qdm12/gluetun-wiki), [qBittorrent](https://www.qbittorrent.org/), [Radarr](https://radarr.video/), [Sonarr](https://sonarr.tv/), [Prowlarr](https://prowlarr.com/), and [Seerr](https://docs.seerr.dev/).
+[LinuxServer.io](https://docs.linuxserver.io/) maintains the qBittorrent, Radarr, Sonarr, and Prowlarr images used here.
