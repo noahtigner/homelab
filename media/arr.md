@@ -4,12 +4,12 @@ The three Arr apps run in the Dell’s [media Compose file](../compose.media.yml
 
 ## Paths and ports
 
-| Service | Dell Web UI | Local downloads | Synology library |
-| --- | --- | --- | --- |
-| Radarr | `http://127.0.0.1:7878` | `/media/dl` (read-only) | `/movies` (movie directory) |
-| Sonarr | `http://127.0.0.1:8989` | `/media/dl` (read-only) | `/tv` (TV directory) |
-| Prowlarr | `http://127.0.0.1:9696` | — | — |
-| qBittorrent | `http://127.0.0.1:8081` | `/media/dl` (read/write) | — |
+| Service     | Dell Web UI             | Local downloads          | Synology library            |
+| ----------- | ----------------------- | ------------------------ | --------------------------- |
+| Radarr      | `http://127.0.0.1:7878` | `/media/dl` (read-only)  | `/movies` (movie directory) |
+| Sonarr      | `http://127.0.0.1:8989` | `/media/dl` (read-only)  | `/tv` (TV directory)        |
+| Prowlarr    | `http://127.0.0.1:9696` | —                        | —                           |
+| qBittorrent | `http://127.0.0.1:8081` | `/media/dl` (read/write) | —                           |
 
 On the Dell, `/media/dl` maps to `C:\media\dl`. Each Arr movie or TV container sees only its own NAS subdirectory through Docker’s volume subpath support. The NAS export must permit the Dell’s NFS client and the configured UID/GID to read and write those directories. For NFSv3 with `sec=sys`, add an export rule for the Dell’s IPv4 address and scope the Synology service account’s filesystem access to the two libraries. Set `MEDIA_ARR_UID` and `MEDIA_ARR_GID` to that account’s numeric IDs. Use root squash and permit non-privileged client ports if Docker Desktop requires them. The NFS volume uses a hard mount. If Docker cannot mount the export or find the configured subdirectory, the affected container fails to start. During an outage, I/O in a running app can wait for the NAS to return. Docker never falls back to writing to a Windows directory. [Synology NFS permissions](https://kb.synology.com/en-global/DSM/help/DSM/AdminCenter/file_share_privilege_nfs) · [Docker Compose mount options](https://docs.docker.com/reference/compose-file/services/#volumes)
 

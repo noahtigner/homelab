@@ -15,10 +15,10 @@ media up -d --no-deps --wait seerr
 2. Choose the Plex server on the mini PC. If discovery fails, enter `192.168.1.100`, port `32400` and the local connection settings. Sync Plex libraries and select the movie and TV libraries you want Seerr to recognize.
 3. In **Settings → Services**, add the two servers below. Use each app’s API key from **Settings → General → Security**. Test each server and use **HD-1080p** as the default. Leave **4K Server** off for these shared instances. Keep **Enable Automatic Search** off during setup. Enable season folders for Sonarr.
 
-   | Service | Hostname and port | Root |
-   | --- | --- | --- |
-   | Radarr | `radarr:7878` | `/movies` |
-   | Sonarr | `sonarr:8989` | `/tv` |
+   | Service | Hostname and port | Root      |
+   | ------- | ----------------- | --------- |
+   | Radarr  | `radarr:7878`     | `/movies` |
+   | Sonarr  | `sonarr:8989`     | `/tv`     |
 
 4. Complete the wizard. Keep Plex authentication enabled and leave automatic approvals and Plex watchlist auto-requests off. Review user permissions before granting access to other people. Verify a signed-out browser cannot access requests or settings. The public health endpoint is available for Docker’s health check.
 
