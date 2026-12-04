@@ -2,10 +2,10 @@
 
 Run these checks in PowerShell on the Dell from the repository root. Use a maintenance window for the tunnel outage. Pause transfers in qBittorrent first and leave them paused until Gluetun and the client pass the recovery checks. Run with the Windows VPN disconnected and its kill switch disabled.
 
-The commands below include the Arr and NAS overlays used on the Dell. Omit overlays you do not use and skip checks for absent services. Keep credentials out of command output and shared logs.
+The commands use the same `compose.media.yml` and `.env.media` as normal startup. If you started only selected services, skip checks for apps that are stopped. Keep credentials out of command output and shared logs.
 
 ```powershell
-function media { docker compose --env-file .env.media -f compose.media.yml -f compose.media.arr.yml -f compose.media.nas.yml @args }
+function media { docker compose --env-file .env.media -f compose.media.yml @args }
 $gw = media ps -q gluetun
 $qbt = media ps -q qbittorrent
 if (!$gw -or !$qbt) { throw 'Start Gluetun and qBittorrent first' }

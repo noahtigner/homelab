@@ -11,8 +11,6 @@
 
 # Services:
 
-The dedicated download server uses a separate Compose project. See the [media setup and verification guide](media/README.md) for qBittorrent and Gluetun.
-
 - [x] [Plex](https://www.plex.tv/) - Media Streaming Service
 - [x] [Pi-hole](https://pi-hole.net/) - Network-wide ad blocking & tracking prevention
 - [x] REST API - API for homelab services, built with [FastAPI](https://fastapi.tiangolo.com/)
@@ -35,6 +33,16 @@ The dedicated download server uses a separate Compose project. See the [media se
 - [x] [Redis Cache](https://redis.io/) - Cache for homelab services
 - [x] [go-autocomplete](https://github.com/noahtigner/go-autocomplete) - IMDb title autocomplete and substring search service
 - [ ] DB
+
+## Download server
+
+The Dell runs Gluetun, qBittorrent, Radarr, Sonarr, and Prowlarr in the [media Compose project](compose.media.yml). From this checkout on the Dell, start the configured stack with:
+
+```powershell
+docker compose --env-file .env.media -f compose.media.yml up -d --wait --wait-timeout 180
+```
+
+See the [media setup guide](media/README.md) for environment settings, secrets, and recovery. [Arr configuration](media/arr.md) covers the Synology libraries and indexers. [Security tests](media/security-tests.md) covers VPN routing and leak checks.
 
 ## Pi-hole dashboard
 

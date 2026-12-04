@@ -1,6 +1,6 @@
 # Radarr, Sonarr and Prowlarr
 
-The Arr overlay joins the existing `homelab-media` project on the Dell. Each app uses Docker’s normal bridge networking. Radarr and Sonarr reach qBittorrent at `http://gluetun:8081`. Only qBittorrent shares Gluetun’s network namespace. The apps' databases live in separate local Docker volumes. Plex continues to read its existing Synology library.
+The three Arr apps run in the Dell’s [media Compose file](../compose.media.yml). Each app uses Docker’s normal bridge networking. Radarr and Sonarr reach qBittorrent at `http://gluetun:8081`. Only qBittorrent shares Gluetun’s network namespace. The apps’ databases live in separate local Docker volumes. Plex continues to read its existing Synology library.
 
 ## Paths and ports
 
@@ -15,25 +15,16 @@ On the Dell, `/media/dl` maps to `C:\media\dl`. Each Arr movie or TV container s
 
 ## Start and secure the apps
 
-Start only the new services from the checkout root in PowerShell. The three apps can be configured while NAS access is being set up.
+Set the Synology LAN address, export, case-sensitive movie and TV subdirectories, and Arr service account IDs in `.env.media`. See [the environment template](../.env.example). The [standard startup command](README.md#start-the-stack) starts all five services. To start or update just the Arr services, run this from the checkout root in PowerShell:
 
 ```powershell
-function arr { docker compose --env-file .env.media -f compose.media.yml -f compose.media.arr.yml @args }
-arr config --quiet
-arr pull radarr sonarr prowlarr
-arr up -d --no-deps radarr sonarr prowlarr
-arr ps
+function media { docker compose --env-file .env.media -f compose.media.yml @args }
+media config --quiet
+media pull radarr sonarr prowlarr
+media up -d --wait --wait-timeout 180 radarr sonarr prowlarr
 ```
 
 Open each app locally on the Dell. For a new install, complete its first-run form with **Forms** authentication and **Authentication Required: Enabled**. Choose strong, unique passwords. The Dell deployment uses the username `admin` and a unique password for each app, initially stored in the protected `secrets/media/<app>_ui_password` files. Test in a private browser window and confirm that anonymous API requests are denied. Keep API keys in the apps' local configuration and your password manager. [Radarr settings](https://wiki.servarr.com/radarr/settings) · [Sonarr settings](https://wiki.servarr.com/sonarr/settings) · [Prowlarr settings](https://wiki.servarr.com/prowlarr/settings)
-
-Once the Dell can mount the Synology media export, add the NAS address, export and case-sensitive movie and TV subdirectories to `.env.media`. See `.env.example` for the variable names. Include the NAS overlay when starting or upgrading Radarr and Sonarr after this point.
-
-```powershell
-function arr { docker compose --env-file .env.media -f compose.media.yml -f compose.media.arr.yml -f compose.media.nas.yml @args }
-arr config --quiet
-arr up -d --no-deps radarr sonarr
-```
 
 For future remote administration from a trusted LAN client, use the SSH approach in the media runbook once an authorized SSH service exists on the Dell. Add these forwards to the same SSH session. The Docker Engine on the Dell must be at least 28 for the localhost publishing fix. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
 
@@ -84,20 +75,20 @@ Before adding indexers, set the Prowlarr sync profile to allow interactive searc
 Use the [media security test runbook](security-tests.md) to verify Arr egress, Pi-hole reachability, indexer HTTP results, and continued qBittorrent isolation after Arr changes.
 
 - For an authorized release or local sample, create one test movie and one test TV entry. Check the category, intended path, imported name, file readability as the configured Arr UID/GID, and that the source file remains available for seeding. Scan only the corresponding Plex library when you want Plex to pick up the import.
-- To simulate an unavailable NAS without interrupting Plex, test a separate Compose project against an unavailable export while keeping its configuration volumes disposable. The affected containers should fail at volume mount. A live NAS outage can block I/O on the hard mount. Restore connectivity and verify the export before retrying. If export settings change, stop and remove the affected containers, remove only the unused `homelab-media_nas-media` volume, then recreate Radarr and Sonarr with the NAS overlay. The volume object stores the mount options. Preserve the configuration volumes.
-- Confirm Docker Desktop starts after Windows sign-in. Check `arr ps`, make sure the root folders are available, and repeat the existing Gluetun failure test during a maintenance window. Avoid running the outage test while an import is in progress.
+- Test an unavailable export with a separate Compose project, disposable configuration volumes, and no published ports. The affected containers should fail at volume mount. During a live outage, I/O on the hard mount can wait for the NAS to return. If the export settings change, stop and remove the Radarr and Sonarr containers, remove only the unused `homelab-media_nas-media` volume, then run `media up -d --wait --wait-timeout 180 radarr sonarr`. The volume object stores the mount options. Preserve the configuration volumes.
+- Confirm Docker Desktop starts after Windows sign-in. Check `media ps`, make sure the root folders are available, and repeat the Gluetun failure test during a maintenance window outside an active import.
 
 ### Deployment checks on the Dell
 
 - All three apps started on localhost. Form logins succeeded, anonymous API requests returned 401, and the Dell’s LAN address did not respond on the three management ports. The app settings survived restart or recreation. Radarr and Sonarr passed their qBittorrent connection tests with separate categories. Prowlarr passed both application tests. No external indexers were added.
 - In a disposable project, Radarr and Sonarr copied and renamed a sample video on separate library mounts. The copies matched the source hash and the sources remained readable. A separate startup test against a nonexistent NFS export failed at mount time.
-- Production mounted the two Synology subdirectories after the NFS rule was added. The UID/GID 1000 write test was denied. Production library roots, NAS imports and Plex indexing are pending verified write access for the service account.
+- Production uses the Dell’s NFS export rule and the DSM service account. Disposable writes and reads of existing files passed on both Synology subdirectories as that account. Both apps registered their production library roots.
 - With the Arr apps running, qBittorrent used Gluetun’s exit IP. A short bridge capture during requests showed zero direct DNS or IPv6 packets. During a simulated tunnel outage, IPv4 requests through the default route and through `eth0` failed. The host and Radarr remained online. Reconnection recovered with the `Standard VPN servers` category set in the Dell’s `.env.media`.
 
 ## Back up, update or roll back
 
 - Use **System → Backup** in each app, then download the ZIP to protected local storage. The archives contain database settings and secrets. Keep each ZIP with its app name and image version. Restore with **System → Backup → Restore** on the corresponding version.
-- To update, back up the three apps, change the pins in the overlay, and run `arr pull radarr sonarr prowlarr` and `arr up -d --no-deps radarr sonarr prowlarr`. Retest authentication, root folder access and integrations.
-- To roll back an update, restore the previous image pins and the corresponding backups. To remove the Arr services from use, run `arr stop radarr sonarr prowlarr`. qBittorrent and Gluetun remain available. Avoid `down -v` and `--remove-orphans` when operating this shared project.
+- To update, back up the three apps, change their image tags in `compose.media.yml`, then run `media pull radarr sonarr prowlarr` and `media up -d --wait --wait-timeout 180 radarr sonarr prowlarr`. Retest authentication, root folder access, and integrations.
+- To roll back an update, restore the previous image tags and the corresponding backups. To stop just the Arr apps, run `media stop radarr sonarr prowlarr`. Preserve the named configuration volumes during maintenance.
 
 [LinuxServer Radarr](https://docs.linuxserver.io/images/docker-radarr/) · [LinuxServer Sonarr](https://docs.linuxserver.io/images/docker-sonarr/) · [LinuxServer Prowlarr](https://docs.linuxserver.io/images/docker-prowlarr/)
