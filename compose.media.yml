@@ -15,7 +15,7 @@ services:
       OPENVPN_USER_SECRETFILE: /run/secrets/nord_user
       OPENVPN_PASSWORD_SECRETFILE: /run/secrets/nord_password
       SERVER_COUNTRIES: ${MEDIA_VPN_COUNTRIES:-United States}
-      SERVER_CATEGORIES: "Standard VPN servers"
+      SERVER_CATEGORIES: ${MEDIA_VPN_SERVER_CATEGORIES:-}
       UPDATER_PERIOD: 480h
       FIREWALL: "on"
       FIREWALL_INPUT_PORTS: "8081"

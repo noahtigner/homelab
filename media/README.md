@@ -47,40 +47,11 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8081:127.0.0.1:8081 USER@DELL_LA
 
 ## Verify before resuming existing torrents
 
-1. **Exit and host routes.** Check Gluetun health and the actual tunnel address. From qBittorrent, query the exit IP and compare it with Gluetun's observed public IP and Nord's exit identification. Repeat the host IPv4 and route checks above. A host already on Nord can also have a Nord exit. A different IP alone cannot establish ownership. Check the VPN identity, interface and namespace together.
+For the Windows VPN-off checks, use the [media security test runbook](security-tests.md). It covers host and Arr egress, tunnel binding, fail-closed behavior, DNS and IPv6 captures, native Windows torrent clients, and indexer connectivity.
 
-   ```powershell
-   media ps
-   media exec -T gluetun cat /tmp/gluetun/ip
-   media exec -T qbittorrent curl -4fsS --max-time 10 https://api.ipify.org
-   media exec -T qbittorrent curl -4fsS --max-time 10 https://api.nordvpn.com/v1/helpers/ips/insights
-   media exec -T qbittorrent ip route get 1.1.1.1
-   ```
+1. **Restart, recreation and invalid credentials.** Repeat the exit, DNS and direct-interface checks across `media restart gluetun` and after the paired recreation. Keep a continuous probe running and compare each successful response to the VPN exit. A connection failure is acceptable during recovery. For the invalid-credential test use a separate Compose project with disposable secret files, no published ports and no live config or downloads. Start both services with a bounded wait. Require an explicit authentication rejection, unhealthy Gluetun and a qBittorrent container that never starts. A generic timeout alone is inconclusive.
 
-2. **DNS and IPv6.** Verify qBittorrent's `/etc/resolv.conf` contains only `nameserver 127.0.0.1`. A fresh public lookup must work while connected. Observe the Dell's physical interface and the Gluetun bridge interface during an uncached query with a unique hostname under a domain you control. Check the authoritative query log for the chosen upstream resolver, and the bridge capture for the OpenVPN transport and absence of direct DNS (including TCP/UDP 53 and 853) to the LAN or upstream. A host VPN can hide traffic on the physical adapter, so inspect the bridge as well. IPv6 must have no default route and the literal-address probe must fail.
-
-   ```powershell
-   media exec -T qbittorrent cat /etc/resolv.conf
-   media exec -T qbittorrent ip -6 route
-   media exec -T qbittorrent curl -g -6 --max-time 5 'https://[2606:4700:4700::1111]/cdn-cgi/trace'
-   ```
-
-3. **Tunnel failure.** Keep the host online and torrents paused. First confirm that the following IPv4 probe succeeds with a healthy tunnel. In a second PowerShell window define the same helper. Freeze the OpenVPN process inside Gluetun and bring down only its tunnel. Check the interface state before and after the probes because Gluetun can recover automatically. Repeat during a confirmed outage if it already recovered. Both the literal IPv4 probe and a fresh DNS lookup from qBittorrent must fail while the host probe succeeds. Test the bridge interface explicitly as well. A successful public response during the outage fails the test. Restore both containers together immediately afterwards.
-
-   ```powershell
-   media exec -T qbittorrent curl -4fsS --max-time 5 https://1.1.1.1/cdn-cgi/trace
-   media exec -T gluetun sh -ec 'kill -STOP $(pidof openvpn2.6) && ip link set tun0 down'
-   media exec -T gluetun ip link show tun0
-   media exec -T qbittorrent curl -4fsS --max-time 5 https://1.1.1.1/cdn-cgi/trace
-   media exec -T qbittorrent curl -4fsS --interface eth0 --max-time 5 https://1.1.1.1/cdn-cgi/trace
-   curl.exe -4fsS --max-time 5 https://api.ipify.org
-   media exec -T gluetun ip link show tun0
-   media up -d --force-recreate --wait gluetun qbittorrent
-   ```
-
-4. **Restart, recreation and invalid credentials.** Repeat the exit, DNS and direct-interface checks across `media restart gluetun` and after the paired recreation. Keep a continuous probe running and compare each successful response to the VPN exit. A connection failure is acceptable during recovery. For the invalid-credential test use a separate Compose project with disposable secret files, no published ports and no live config or downloads. Start both services with a bounded wait. Require an explicit authentication rejection, unhealthy Gluetun and a qBittorrent container that never starts. A generic timeout alone is inconclusive.
-
-5. **Authentication and persistence.** In a fresh browser session confirm login is required. An unauthenticated GET to `/api/v2/app/preferences` must be denied. Send an unexpected Host header to the same URL and verify rejection. Log in and confirm the Advanced network interface is `tun0`, authentication bypasses are off and automatic port mapping is disabled. Download a small official distribution torrent to `/media/dl`, verify its published checksum on the Dell and record the queue entry. Recreate both services. Verify the same authenticated settings, queue and completed file, then resume existing transfers. [Ubuntu alternative downloads](https://ubuntu.com/download/alternative-downloads)
+2. **Authentication and persistence.** In a fresh browser session confirm login is required. An unauthenticated GET to `/api/v2/app/preferences` must be denied. Send an unexpected Host header to the same URL and verify rejection. Log in and confirm the Advanced network interface is `tun0`, authentication bypasses are off and automatic port mapping is disabled. Download a small official distribution torrent to `/media/dl`, verify its published checksum on the Dell and record the queue entry. Recreate both services. Verify the same authenticated settings, queue and completed file, then resume existing transfers. [Ubuntu alternative downloads](https://ubuntu.com/download/alternative-downloads)
 
 ## Maintenance and recovery
 
@@ -101,4 +72,4 @@ If startup stalls, use `media ps -a`, check the two secret files exist, verify T
 
 ## Future Radarr and Sonarr
 
-Give each application its own ordinary network namespace. Attach it to the media project's bridge (`homelab-media_default` as an external network when using another project). Configure its qBittorrent download client with host `gluetun`, port `8081` and the existing login. Use the same container path `/media/dl` for local downloads. Keep the bridge membership limited to trusted applications because members can reach the Web UI directly.
+Use the [Arr setup guide](arr.md) to add Radarr, Sonarr and Prowlarr to this Compose project.
