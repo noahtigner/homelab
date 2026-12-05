@@ -114,6 +114,7 @@ services:
   plex:
     container_name: plex
     image: lscr.io/linuxserver/plex:latest
+    network_mode: host
     environment:
       - PUID=1000
       - PGID=1000
@@ -125,8 +126,6 @@ services:
       - media:/media
     devices:
       - /dev/dri:/dev/dri
-    ports:
-      - '32400:32400'
     restart: 'unless-stopped'
 
   pihole:
