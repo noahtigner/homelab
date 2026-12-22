@@ -2,11 +2,20 @@ services:
   api:
     build:
       context: ./api
+      additional_contexts:
+        helpers: ./scripts
     command: 'uvicorn api.main:api --proxy-headers --host 0.0.0.0 --port 8000 --root-path /api --reload'
     volumes:
       - ./api:/app/api
       - leetcode_activity_data:/app/data
-      - '/var/run/docker.sock:/var/run/docker.sock:ro'
+      - ./secrets/tls:/run/tls:ro
+    extra_hosts:
+      - 'pi.hole=${SERVER_IP}'
+      - 'synology=${NAS_IP}'
+    networks: [default, cache_backend]
+    depends_on:
+      cache:
+        condition: service_healthy
     expose:
       - '8000'
     restart: 'unless-stopped'
@@ -25,62 +34,60 @@ services:
       NAS_API_USERNAME: '${NAS_API_USERNAME}'
       NAS_API_PASSWORD: '${NAS_API_PASSWORD}'
     secrets:
+      - redis_api_password
       - pihole_password
       - ga4_credentials
       - monarchmoney_session_id
       - monarchmoney_csrf_token
       - plex_token
-    labels:
-      - 'traefik.enable=true'
-      - 'traefik.http.routers.api.entrypoints=web'
-      - 'traefik.http.routers.api.rule=Host(`${SERVER_IP}`) && PathPrefix(`/api`)'
-      - 'traefik.http.routers.api.middlewares=api-stripprefix'
-      - 'traefik.http.middlewares.api-stripprefix.stripprefix.prefixes=/api'
+
+  container_status:
+    build:
+      context: ./api_diagnostics
+      target: collector
+      additional_contexts:
+        helpers: ./scripts
+    group_add: ['${DOCKER_SOCKET_GID:-984}']
+    command: python -I /collector.py
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - container_status:/status
 
   diagnostics_api:
     container_name: 'diagnostics_api'
     build:
       context: ./api_diagnostics
+      additional_contexts:
+        helpers: ./scripts
     command: 'uvicorn api.main:api --proxy-headers --host 0.0.0.0 --port 8000 --root-path /api/diagnostics --reload'
     environment:
       SERVER_IP: '${SERVER_IP}'
     volumes:
       - ./api_diagnostics:/app/api
-      - '/var/run/docker.sock:/var/run/docker.sock:ro'
+      - container_status:/status:ro
+    depends_on: [container_status]
     expose:
       - '8000'
     restart: 'unless-stopped'
-    labels:
-      - 'traefik.enable=true'
-      - 'traefik.http.routers.diagnostics_api.entrypoints=web'
-      - 'traefik.http.routers.diagnostics_api.rule=Host(`${SERVER_IP}`) && PathPrefix(`/api/diagnostics`)'
-      - 'traefik.http.routers.diagnostics_api.middlewares=diagnostics_api-stripprefix'
-      - 'traefik.http.middlewares.diagnostics_api-stripprefix.stripprefix.prefixes=/api/diagnostics'
 
   traefik:
     container_name: 'reverse_proxy'
-    image: 'traefik:v3.6.7'
+    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
     command:
-      # - "--log.level=DEBUG"
-      - '--log.level=INFO'
-      - '--api.insecure=true'
-      - '--api.dashboard=true'
-      - '--providers.docker=true'
-      - '--providers.docker.exposedbydefault=false'
-      - '--entrypoints.web.address=:81'
+      - '--providers.file.filename=/routes.yml'
+      - '--entrypoints.web.address=:8081'
     ports:
-      - '81:81'
-      - '8080:8080'
+      - '127.0.0.1:81:8081'
     volumes:
-      - '/var/run/docker.sock:/var/run/docker.sock:ro'
-
-  whoami:
-    container_name: 'whoami'
-    image: 'traefik/whoami'
-    labels:
-      - 'traefik.enable=true'
-      - 'traefik.http.routers.whoami.rule=Host(`${SERVER_IP}`) && PathPrefix(`/whoami`)'
-      - 'traefik.http.routers.whoami.entrypoints=web'
+      - ./traefik/dev.yml:/routes.yml:ro
 
   dashboard:
     container_name: dashboard
@@ -90,25 +97,42 @@ services:
     command: 'pnpm run dev'
     environment:
       # TODO: refactor
-      API_BASE: 'http://${SERVER_IP}:81/api'
+      API_BASE: 'http://localhost:81/api'
+      VITE_API_BASE: 'http://localhost:81/api'
       SERVER_IP: '${SERVER_IP}'
-      TRAEFIK_BASE: 'http://${SERVER_IP}:8080/dashboard'
+      TRAEFIK_BASE: 'http://localhost:81/api/'
       LEETCODE_USERNAME: '${LEETCODE_USERNAME}'
       GITHUB_USERNAME: '${GITHUB_USERNAME}'
     volumes:
       - './dashboard:/app'
       - 'exclude:/app/node_modules/'
     ports:
-      - '5173:5173'
+      - '127.0.0.1:5173:5173'
     restart: 'unless-stopped'
 
   cache:
     container_name: cache
-    image: redis:alpine
-    command: redis-server --save 60 1
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    command:
+      - redis-server
+      - '--aclfile'
+      - /run/secrets/redis_acl
+      - '--save'
+      - ''
+      - '--protected-mode'
+      - 'yes'
+      - '--maxmemory'
+      - '192mb'
+      - '--maxmemory-policy'
+      - allkeys-lru
+    networks: [cache_backend]
+    secrets: [redis_acl]
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q NOAUTH']
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: 'unless-stopped'
-    ports:
-      - '6379:6379'
 
   go_autocomplete:
     container_name: go_autocomplete
@@ -122,7 +146,12 @@ services:
     volumes:
       - go_autocomplete_data:/app/data
 
+networks:
+  cache_backend:
+    internal: true
+
 volumes:
+  container_status:
   media:
     driver_opts:
       type: 'nfs'
@@ -133,6 +162,10 @@ volumes:
   leetcode_activity_data:
 
 secrets:
+  redis_acl:
+    file: './secrets/redis.acl'
+  redis_api_password:
+    file: './secrets/redis_api_password.txt'
   pihole_password:
     file: './secrets/pihole_password.txt'
   slack_bot_token:

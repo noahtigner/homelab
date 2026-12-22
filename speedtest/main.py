@@ -2,6 +2,7 @@ import json
 import logging
 import subprocess
 import time
+from pathlib import Path
 
 import redis
 from pydantic import BaseModel
@@ -61,7 +62,11 @@ def speedtest() -> SpeedTestModel:
 
 def main(interval: int) -> None:
     logger.info("Starting up...")
-    cache = redis.Redis(host="cache", port=6379, db=0)
+    cache = redis.Redis(
+        host="cache",
+        username="speedtest",
+        password=Path("/run/secrets/redis_speedtest_password").read_text().strip(),
+    )
 
     while True:
         logger.info("Running speedtest...")
@@ -71,7 +76,6 @@ def main(interval: int) -> None:
             result = speedtest().model_dump_json()
 
             # log the results
-            logger.info(result)
 
             # cache the results
             cache.set("speedtest", result, ex=interval * 2)

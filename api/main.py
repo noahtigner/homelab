@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from api.cache.router import router as cache_router
-from api.config import Settings
+from api.config import Settings, get_secret
 from api.github.router import router as github_router
 from api.google_analytics.router import router as google_analytics_router
 from api.leetcode.activity import activity_worker
@@ -83,7 +83,9 @@ tags_metadata = [
 async def lifespan(app: FastAPI):
     # startup
     # set up redis cache
-    app.state.redis = redis.Redis(host="cache", port=6379, db=0)
+    app.state.redis = redis.Redis(
+        host="cache", username="api", password=get_secret("redis_api_password")
+    )
     logger.info(f"Ping successful: {await app.state.redis.ping()}")
     worker = asyncio.create_task(activity_worker())
     try:
@@ -92,7 +94,7 @@ async def lifespan(app: FastAPI):
         worker.cancel()
         with suppress(asyncio.CancelledError):
             await worker
-        await app.state.redis.close()
+        await app.state.redis.aclose()
 
 
 api = FastAPI(

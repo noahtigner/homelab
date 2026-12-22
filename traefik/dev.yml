@@ -1,0 +1,26 @@
+http:
+  routers:
+    api:
+      rule: 'PathPrefix(`/api/`)'
+      middlewares: [api-prefix]
+      service: api
+    diagnostics:
+      rule: 'PathPrefix(`/api/diagnostics/`)'
+      middlewares: [diagnostics-prefix]
+      service: diagnostics
+  middlewares:
+    api-prefix:
+      stripPrefix:
+        prefixes: [/api]
+    diagnostics-prefix:
+      stripPrefix:
+        prefixes: [/api/diagnostics]
+  services:
+    api:
+      loadBalancer:
+        servers:
+          - url: http://api:8000
+    diagnostics:
+      loadBalancer:
+        servers:
+          - url: http://diagnostics_api:8000

@@ -9,8 +9,7 @@ class RepoModel(BaseModel):
     name: str
     url: str
 
-    class Config:
-        frozen = True
+    model_config = ConfigDict(frozen=True)
 
 
 class EventModel(BaseModel):

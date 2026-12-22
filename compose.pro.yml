@@ -1,10 +1,126 @@
+x-managed: &managed
+  logging:
+    driver: json-file
+    options:
+      max-size: '10m'
+      max-file: '3'
+  security_opt: !override ['no-new-privileges:true']
+  pids_limit: 128
+
+x-restricted: &restricted
+  <<: *managed
+  read_only: true
+  cap_drop: [ALL]
+
+x-python: &python
+  <<: *restricted
+  tmpfs: ['/tmp:size=32m,mode=1777,noexec,nosuid,nodev']
+
+x-api-health: &api-health
+  test:
+    - CMD
+    - python
+    - -I
+    - -c
+    - "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3))['status'] == 'ok'"
+  start_period: 30s
+  interval: 30s
+  timeout: 5s
+  retries: 3
+
 services:
   api:
-    command: 'uvicorn api.main:api --proxy-headers --host 0.0.0.0 --port 8000 --root-path /api'
+    <<: *python
+    mem_limit: 1g
+    cpus: 1.5
+    healthcheck: *api-health
+    deploy:
+      replicas: 2
+    networks: !override [application, cache_backend, bot_status]
+    volumes: !override
+      - leetcode_activity_data:/app/data
+      - ./secrets/tls:/run/tls:ro
+    environment: !override
+      SERVER_IP: '${SERVER_IP}'
+      LEETCODE_USERNAME: '${LEETCODE_USERNAME}'
+      GENERIC_TIMEZONE: '${GENERIC_TIMEZONE:-UTC}'
+      GITHUB_USERNAME: '${GITHUB_USERNAME}'
+      GA4_PROPERTY_ID: '${GA4_PROPERTY_ID}'
+      NAS_IP: '${NAS_IP}'
+      NAS_PORT: '${NAS_PORT}'
+    secrets:
+      - dashboard_verifier
+      - GITHUB_TOKEN
+      - LEETCODE_SESSION
+      - LEETCODE_CSRF_TOKEN
+      - OGP_IO_API_KEY
+      - NAS_API_USERNAME
+      - NAS_API_PASSWORD
+    command: 'uvicorn secure_api:api --host 0.0.0.0 --port 8000 --root-path /api'
+
+  container_status:
+    <<: *managed
+    cpus: 0.25
+    mem_limit: 128m
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-I',
+          '-c',
+          "import os,time; assert time.time()-os.stat('/status/running.json').st_mtime < 35",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  diagnostics_api:
+    <<: *python
+    mem_limit: 256m
+    cpus: 0.75
+    healthcheck: *api-health
+    networks: [diagnostics, bot_status]
+    volumes: !override
+      - container_status:/status:ro
+    secrets: [dashboard_verifier]
+    command: 'uvicorn secure_api:api --host 0.0.0.0 --port 8000 --root-path /api/diagnostics'
+
+  traefik:
+    <<: *managed
+    mem_limit: 256m
+    cpus: 1.0
+    restart: unless-stopped
+    user: '1000:1000'
+    networks: [application, frontend, diagnostics]
+    command:
+      - '--providers.file.filename=/routes.yml'
+      - '--entrypoints.secure.address=:5173'
+      - '--entrypoints.secure.http.tls=true'
+    environment:
+      PROJECT: '${COMPOSE_PROJECT_NAME}'
+      SERVER_IP: '${SERVER_IP}'
+    volumes:
+      - ./traefik/pro.yml:/routes.yml:ro
+    ports: !override
+      - '${SERVER_IP:?Set SERVER_IP}:5173:5173'
+    secrets: [dashboard_cert, dashboard_key]
+
+  go_autocomplete:
+    <<: *restricted
+    mem_limit: 11g
+    cpus: 3.0
+    ports: !override
+      - '${SERVER_IP}:8090:8090'
+    networks: [autocomplete]
 
   cloudflared:
+    <<: *restricted
+    mem_limit: 256m
+    cpus: 1.0
+    networks: [autocomplete]
     container_name: cloudflared
-    image: cloudflare/cloudflared:2026.9.1
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
     command: 'tunnel --no-autoupdate run --token-file /run/secrets/cloudflare_tunnel_token'
     depends_on:
       go_autocomplete:
@@ -14,8 +130,16 @@ services:
       - cloudflare_tunnel_token
 
   postgres:
+    <<: *restricted
+    user: '999:999'
+    mem_limit: 1g
+    cpus: 1.5
+    pids_limit: 256
+    tmpfs:
+      - /var/run/postgresql:uid=999,gid=999,mode=0775,size=8m,noexec,nosuid,nodev
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
     container_name: postgres_n8n
-    image: postgres:17-bookworm
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
     restart: unless-stopped
     shm_size: 128mb
     environment:
@@ -40,14 +164,31 @@ services:
       - n8n_postgres_password
 
   n8n:
+    <<: *restricted
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
+    tmpfs:
+      - /home/node/.cache:uid=1000,gid=1000,mode=0700,size=256m,noexec,nosuid,nodev
+      - /tmp:size=256m,mode=1777,noexec,nosuid,nodev
     container_name: n8n
-    image: docker.n8n.io/n8nio/n8n:2.15.1
+    image: docker.n8n.io/n8nio/n8n:2.50.18@sha256:8b7d7c8410d6473c196a18ee51e76e90262b1f5f44362d08ef3980552d75d969
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     expose:
       - '5678'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:5678/healthz/readiness').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      start_period: 90s
+      interval: 15s
+      timeout: 5s
+      retries: 5
     environment:
       DB_TYPE: postgresdb
       DB_POSTGRESDB_HOST: postgres
@@ -63,82 +204,115 @@ services:
       WEBHOOK_URL: 'http://${SERVER_IP}:81/'
       N8N_PROXY_HOPS: 1
       GENERIC_TIMEZONE: '${GENERIC_TIMEZONE:-America/Boise}'
-      N8N_SECURE_COOKIE: false
+      N8N_SECURE_COOKIE: true
       N8N_SAMESITE_COOKIE: lax
       N8N_ENCRYPTION_KEY_FILE: /run/secrets/n8n_encryption_key
     volumes:
       - n8n_data:/home/node/.n8n
     networks:
-      - default
+      - automation
       - n8n_backend
     secrets:
       - n8n_postgres_password
       - n8n_encryption_key
-    labels:
-      - 'traefik.enable=true'
-      - 'traefik.http.routers.n8n.entrypoints=web'
-      - 'traefik.http.routers.n8n.rule=Host(`${SERVER_IP}`)'
-      - 'traefik.http.routers.n8n.priority=1'
-      - 'traefik.http.services.n8n.loadbalancer.server.port=5678'
 
   dashboard:
+    <<: *restricted
+    mem_limit: 128m
+    cpus: 0.5
+    ports: !reset []
+    networks: [frontend]
+    environment: !reset {}
     build:
       context: ./dashboard
       target: pro
+      args:
+        VITE_SERVER_IP: '${SERVER_IP}'
+        VITE_LEETCODE_USERNAME: '${LEETCODE_USERNAME}'
+        VITE_GITHUB_USERNAME: '${GITHUB_USERNAME}'
     volumes: !reset []
-    # command: 'serve -l 5173 -l tcp://0.0.0.0:5173 -s dist'
-    command: |
-      sh -c "
-      pnpm build &&
-      serve -l 5173 -s dist
-      "
+    command: !reset null
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:5173/']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  cache:
+    <<: *restricted
+    user: '999:1000'
+    mem_limit: 384m
+    cpus: 1.0
+    tmpfs: ['/tmp:size=8m,mode=1777,noexec,nosuid,nodev']
 
   slack_bot:
+    <<: *python
+    mem_limit: 256m
+    cpus: 0.5
+    networks: [bot_status, slack_egress]
     container_name: slack_bot
     build:
       context: ./slackbot
     command: 'python3 slackbot/main.py'
-    volumes:
-      - ./slackbot:/app/slackbot
     restart: 'unless-stopped'
     secrets:
       - slack_bot_token
       - slack_app_token
 
   speedtest:
+    <<: *python
+    mem_limit: 256m
+    cpus: 1.0
     container_name: speedtest
     build:
       context: ./speedtest
     command: 'python3 -u main.py'
+    networks: [speedtest_egress, cache_backend]
+    secrets: [redis_speedtest_password]
+    depends_on:
+      cache:
+        condition: service_healthy
 
   plex:
+    <<: *managed
+    mem_limit: 4g
+    cpus: 3.5
+    pids_limit: 1024
+    cap_drop: [NET_RAW, MKNOD, AUDIT_WRITE]
     container_name: plex
-    image: lscr.io/linuxserver/plex:latest
+    image: lscr.io/linuxserver/plex:1.43.6.11212-fa660d0cd-ls339@sha256:67a0607a3f48c68bc88d6be7973b23cda4ee83abea72b62e9a234c9e14d6b0df
     network_mode: host
     environment:
       - PUID=1000
       - PGID=1000
       - VERSION=docker
       - TZ=Etc/UTC
-      - PLEX_CLAIM=${PLEX_CLAIM}
     volumes:
       - ./plex:/config
-      - media:/media
+      - media:/media:ro
     devices:
       - /dev/dri:/dev/dri
     restart: 'unless-stopped'
 
   pihole:
+    <<: *managed
+    mem_limit: 1g
+    cpus: 2.0
+    pids_limit: 512
+    networks: [dns]
+    cap_drop: [MKNOD, AUDIT_WRITE]
     container_name: pihole
-    image: pihole/pihole:latest
+    image: pihole/pihole:2026.12.0@sha256:dfc42061ef48df869b8ac128ff7a5d4af021d113419ac1458995f100f870d026
+    secrets: [pihole_password]
     ports:
       # DNS Ports
       - '53:53/tcp'
       - '53:53/udp'
       # Default HTTP Port
-      - '84:80/tcp'
+      - '127.0.0.1:84:80/tcp'
+      - '${SERVER_IP}:84:80/tcp'
       # Default HTTPs Port. FTL will generate a self-signed certificate
-      - '443:443/tcp'
+      - '${SERVER_IP}:443:443/tcp'
     environment:
       # Set the appropriate timezone for your location (https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), e.g:
       TZ: 'America/Boise'
@@ -146,16 +320,12 @@ services:
       WEBPASSWORD_FILE: pihole_password
       # If using Docker's default `bridge` network setting the dns listening mode should be set to 'all'
       FTLCONF_dns_listeningMode: 'all'
+      FTLCONF_ntp_sync_active: 'false'
+      FTLCONF_misc_nice: '0'
     # Volumes store your data between container upgrades
     volumes:
       # For persisting Pi-hole's databases and common configuration file
       - './etc-pihole:/etc/pihole'
-    cap_add:
-      # See https://github.com/pi-hole/docker-pi-hole#note-on-capabilities
-      # Required if you are using Pi-hole as your NTP client to be able to set the host's system time
-      - SYS_TIME
-      # Optional, if Pi-hole should get some more processing time
-      - SYS_NICE
     restart: unless-stopped
 
 volumes:
@@ -163,10 +333,42 @@ volumes:
   n8n_data:
 
 networks:
+  autocomplete:
+  application:
+  frontend:
+    internal: true
+  diagnostics:
+    internal: true
+  bot_status:
+    internal: true
+  slack_egress:
+  speedtest_egress:
+  automation:
+  dns:
   n8n_backend:
     internal: true
 
 secrets:
+  GITHUB_TOKEN:
+    file: './secrets/GITHUB_TOKEN'
+  LEETCODE_SESSION:
+    file: './secrets/LEETCODE_SESSION'
+  LEETCODE_CSRF_TOKEN:
+    file: './secrets/LEETCODE_CSRF_TOKEN'
+  OGP_IO_API_KEY:
+    file: './secrets/OGP_IO_API_KEY'
+  NAS_API_USERNAME:
+    file: './secrets/NAS_API_USERNAME'
+  NAS_API_PASSWORD:
+    file: './secrets/NAS_API_PASSWORD'
+  dashboard_verifier:
+    file: './secrets/dashboard_verifier.txt'
+  dashboard_cert:
+    file: './secrets/dashboard.crt'
+  dashboard_key:
+    file: './secrets/dashboard.key'
+  redis_speedtest_password:
+    file: './secrets/redis_speedtest_password.txt'
   cloudflare_tunnel_token:
     file: './secrets/cloudflare_tunnel_token.txt'
   postgres_n8n_admin_password:

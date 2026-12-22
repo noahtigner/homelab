@@ -1,12 +1,8 @@
 from asyncio import gather, sleep
-from urllib.parse import urlencode
 
-import requests
-import urllib3
 from fastapi import Request
 
-from api.config import Settings
-from api.nas.authentication import nas_session
+from api.nas.authentication import nas_post, nas_session
 from api.nas.models import (
     SynoApiVersions,
     SynoCompletedSizeTaskData,
@@ -24,8 +20,6 @@ from api.nas.models import (
 )
 from api.utils.cache import cache
 
-urllib3.disable_warnings(category=urllib3.exceptions.InsecureRequestWarning)
-
 
 def _get_list_info(
     sid: str, versions: SynoApiVersions, folder: str
@@ -40,8 +34,7 @@ def _get_list_info(
         "additional": f'[{",".join(additional_fields)}]',
         "_sid": sid,
     }
-    r = requests.get(f"{Settings.NAS_API_BASE}?{urlencode(params)}", verify=False)
-    r.raise_for_status()
+    r = nas_post(params)
     data = SynoListResponse(**r.json())
     return data
 
@@ -58,10 +51,7 @@ def _start_folder_size_task(
     task_ids: dict[str, str] = {}
     for folder in folders:
         start_params["path"] = f'["{folder}"]'
-        r = requests.get(
-            f"{Settings.NAS_API_BASE}?{urlencode(start_params)}", verify=False
-        )
-        r.raise_for_status()
+        r = nas_post(start_params)
         task_ids[folder] = SynoTaskStartResponse(**r.json()).data.taskid
     return task_ids
 
@@ -78,10 +68,7 @@ async def _get_folder_size(
     }
     polling_retries: int = 0
     while polling_retries < 20:
-        r = requests.get(
-            f"{Settings.NAS_API_BASE}?{urlencode(poll_pararms)}", verify=False
-        )
-        r.raise_for_status()
+        r = nas_post(poll_pararms)
         if r.json().get("data", {}).get("finished"):
             break
         polling_retries += 1
@@ -100,8 +87,7 @@ def _stop_folder_size_task(sid: str, versions: SynoApiVersions, task_id: str) ->
         "taskid": f'"{task_id}"',
         "_sid": sid,
     }
-    r = requests.get(f"{Settings.NAS_API_BASE}?{urlencode(stop_params)}", verify=False)
-    r.raise_for_status()
+    nas_post(stop_params)
 
 
 @cache("nas:folders", SynoFoldersResponse, ttl=60 * 3)
@@ -177,8 +163,7 @@ async def retrieve_system_info(
         "api": "SYNO.Core.System",
         "method": "info",
     }
-    r = requests.get(f"{Settings.NAS_API_BASE}?{urlencode(params)}", verify=False)
-    r.raise_for_status()
+    r = nas_post(params)
     core_info = SynoCoreSystemResponse(**r.json())
 
     # Storage Info
@@ -188,8 +173,7 @@ async def retrieve_system_info(
         "method": "info",
         "type": "storage",
     }
-    r = requests.get(f"{Settings.NAS_API_BASE}?{urlencode(params)}", verify=False)
-    r.raise_for_status()
+    r = nas_post(params)
     storage_info = SynoStorageResponse(**r.json())
 
     # Network Info
@@ -199,8 +183,7 @@ async def retrieve_system_info(
         "method": "info",
         "type": "network",
     }
-    r = requests.get(f"{Settings.NAS_API_BASE}?{urlencode(params)}", verify=False)
-    r.raise_for_status()
+    r = nas_post(params)
     network_info = SynoNetworkResponse(**r.json())
 
     # Resource Utilization Info
@@ -210,8 +193,7 @@ async def retrieve_system_info(
         "api": "SYNO.Core.System.Utilization",
         "method": "get",
     }
-    r = requests.get(f"{Settings.NAS_API_BASE}?{urlencode(params)}", verify=False)
-    r.raise_for_status()
+    r = nas_post(params)
     utilization_info = SynoResourceUtilizationResponse(**r.json())
 
     return SynoSystemResponse(

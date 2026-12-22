@@ -28,7 +28,6 @@
   - [x] displays LeetCode stats
   - [ ] displays internet speed test results
 - [x] [Traefik](https://traefik.io/) - Reverse proxy
-- [x] [whoami](https://hub.docker.com/r/containous/whoami) - Simple HTTP service that prints OS info and HTTP request to output
 - [x] [Slack](https://slack.com/) Bot - Bot for interacting with homelab services
 - [x] [Redis Cache](https://redis.io/) - Cache for homelab services
 - [x] [go-autocomplete](https://github.com/noahtigner/go-autocomplete) - IMDb title autocomplete and substring search service
@@ -39,6 +38,29 @@
 - [x] [Prowlarr](https://prowlarr.com/) - Indexer management for Radarr and Sonarr
 - [x] [Seerr](https://docs.seerr.dev/) - Movie and TV requests for Plex users
 - [ ] DB
+
+## Dashboard access
+
+Production uses `https://<SERVER_IP>:5173/` for the dashboard, `/api/` and `/api/diagnostics/`. The username is `homelab`. Retrieve the generated password locally from `secrets/dashboard_password.txt`. Verify the server certificate against `openssl x509 -in secrets/dashboard.crt -noout -fingerprint -sha256` before entering credentials. Only distribute the public `.crt` to trusted clients. The self-signed certificate lasts one year; renew before expiry or when `SERVER_IP` changes. Guest mode only masks the display: a signed-in browser has access to the full API.
+
+Before first deployment or after changing credentials, populate `.env` and the integration secrets, then run `python3 scripts/prepare_secrets.py` from the repository root. It requires Docker Compose, OpenSSL and `setfacl`. See [security and monitoring](docs/security.md) for certificates and permissions, and [backup and recovery](docs/recovery.md) for restore instructions.
+
+Production builds the dashboard into a static image. Rebuild after changing `SERVER_IP`, `GITHUB_USERNAME` or `LEETCODE_USERNAME` in the root `.env`. These values are public browser configuration. Keep secrets out of build arguments.
+
+Use `docker compose -f compose.dev.yml -f compose.pro.yml` for production. Rebuild services after code changes and recreate them after changing mounted secrets. Once both API replicas are ready, run `bash scripts/check_baseline.sh` and `python3 scripts/check_hardening.py`.
+
+## Dependency maintenance
+
+**Python:** Edit the service's `requirements.in`, `api_diagnostics/requirements-collector.in` for the Docker status collector, or `scripts/requirements-dev.in` for shared test and lint tools. From the repository root on Linux with Python 3.14 and uv, run `bash scripts/lock_python.sh`. This refreshes all hashed locks. Review and commit the generated `.txt` files with their inputs.
+
+To test one service in a fresh virtual environment, substitute its directory for `api`:
+
+```sh
+python -m pip install --require-hashes --only-binary=:all: -r api/requirements.txt -r scripts/requirements-dev.txt
+python -m pytest api/tests
+```
+
+**JavaScript:** The root and `dashboard/` are separate Node 24 projects. Run `corepack pnpm install --frozen-lockfile --ignore-scripts` and `corepack pnpm audit` in each. When updating packages, review the corresponding `package.json` and `pnpm-lock.yaml` together. In `dashboard/`, also run `corepack pnpm audit --prod`, `corepack pnpm lint`, `corepack pnpm typecheck` and `corepack pnpm test --run`.
 
 ## Download server
 
@@ -69,7 +91,8 @@ Muted squares mean a confirmed day with no accepted problems. Hatched squares in
 3. Set `GENERIC_TIMEZONE` to the desired IANA timezone, such as `America/Boise`, and apply:
 
    ```sh
-   docker compose -f compose.dev.yml -f compose.pro.yml up -d --build --no-deps api dashboard
+   python3 scripts/prepare_secrets.py
+   docker compose -f compose.dev.yml -f compose.pro.yml up -d --build --force-recreate --no-deps api dashboard
    ```
 
 The API verifies that the authenticated account matches `LEETCODE_USERNAME` before reading history. It uses LeetCode's undocumented authenticated `submissionList` query, checks overlapping pages for continuity, and backfills in bounded background batches. The UI shows progress through observed data and explicit coverage states; a complete annual history is only shown after the upstream pages have actually covered the window. Availability and retention of historical submissions depend on LeetCode. The public calendar and recent-acceptance feed cannot establish annual per-day difficulty.
@@ -95,7 +118,8 @@ The GitHub card shows 366 dates in a Sunday–Saturday calendar, using GitHub's 
 3. Apply the API and dashboard changes:
 
    ```sh
-   docker compose -f compose.dev.yml -f compose.pro.yml up -d --build --no-deps api dashboard
+   python3 scripts/prepare_secrets.py
+   docker compose -f compose.dev.yml -f compose.pro.yml up -d --build --force-recreate --no-deps api dashboard
    ```
 
 `GET /github/contributions/` queries GitHub GraphQL's `contributionsCollection.contributionCalendar` and returns `username`, `window_start`, `window_end`, `total_contributions`, and `weeks`, each containing `first_day` and `days` with `date`, `weekday`, `contribution_count`, and `contribution_level`. Calendar dates are kept as date-only values. Successful responses are cached for one hour per username and local end date, and the dashboard checks every 15 minutes. Missing/expired credentials, rate limits, and upstream failures produce a calendar-specific message with a retry control.
@@ -115,7 +139,7 @@ The API uses a saved Monarch browser session for `/money/accounts/`, `/money/por
 
 Each file should contain only the cookie value, without quotes, cookie names, or other headers. These files are covered by the existing `secrets/` Git ignore rule. The API loads them through Docker secrets; local runs can supply the equivalent `monarchmoney_session_id` and `monarchmoney_csrf_token` environment variables. These replace the former `monarchmoney_token` configuration.
 
-Recreate the API container to load the new credentials. For development:
+Run `python3 scripts/prepare_secrets.py` to apply file permissions, then recreate the API to load the new credentials. For development:
 
 ```sh
 docker compose -f compose.dev.yml up -d --no-deps --force-recreate api
