@@ -17,7 +17,9 @@ from api.utils.local_tls import local_request
 
 def nas_post(params: dict) -> requests.Response:
     # DSM accepts form data. Keep passwords and session IDs out of URLs.
-    response = local_request("POST", Settings.NAS_API_BASE, Settings.NAS_CA, data=params)
+    response = local_request(
+        "POST", Settings.NAS_API_BASE, Settings.NAS_CA, data=params
+    )
     response.raise_for_status()
     return response
 
