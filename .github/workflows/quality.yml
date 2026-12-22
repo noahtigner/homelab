@@ -34,13 +34,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Set up Node & pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
         with:
-          version: 10.4.1
-          run_install: |
-            - recursive: true
-              args: [--frozen-lockfile]
+          node-version: '24'
+      - run: corepack pnpm install --frozen-lockfile --ignore-scripts
       - name: Check formatting with Prettier
         run: npm run format
 
@@ -51,13 +48,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Set up Node & pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
         with:
-          version: 10.4.1
-          run_install: |
-            - recursive: true
-              args: [--frozen-lockfile]
+          node-version: '24'
+      - run: corepack pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: dashboard
       - name: Check formatting with Prettier
         run: cd ./dashboard && npm run format
       - name: Lint with ESLint
@@ -72,13 +67,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Set up Node & pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
         with:
-          version: 10.4.1
-          run_install: |
-            - recursive: true
-              args: [--frozen-lockfile]
+          node-version: '24'
+      - run: corepack pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: dashboard
       - name: Run tests with Vitest
         run: cd ./dashboard && npm run test -- --run
 
@@ -94,7 +87,7 @@ jobs:
         with:
           python-version: '3.14'
           cache: 'pip'
-      - run: cd ./api && pip install -r requirements.txt
+      - run: 'pip install --require-hashes --only-binary=:all: -r api/requirements.txt -r scripts/requirements-dev.txt'
       - name: Check sorting with isort
         run: cd ./api && python3 -m isort . --check-only --multi-line 3 --profile black
       - name: Check formatting with Black
@@ -114,7 +107,7 @@ jobs:
         with:
           python-version: '3.14'
           cache: 'pip'
-      - run: cd ./api && pip install -r requirements.txt
+      - run: 'pip install --require-hashes --only-binary=:all: -r api/requirements.txt -r scripts/requirements-dev.txt'
       - name: Run tests with pytest
         run: cd ./api && python3 -m pytest tests/ -v
 
@@ -130,7 +123,7 @@ jobs:
         with:
           python-version: '3.14'
           cache: 'pip'
-      - run: cd ./api_diagnostics && pip install -r requirements.txt
+      - run: 'pip install --require-hashes --only-binary=:all: -r api_diagnostics/requirements.txt -r scripts/requirements-dev.txt'
       - name: Check sorting with isort
         run: cd ./api_diagnostics && python3 -m isort . --check-only --multi-line 3 --profile black
       - name: Check formatting with Black
@@ -150,7 +143,7 @@ jobs:
         with:
           python-version: '3.14'
           cache: 'pip'
-      - run: cd ./api_diagnostics && pip install -r requirements.txt
+      - run: 'pip install --require-hashes --only-binary=:all: -r api_diagnostics/requirements.txt -r scripts/requirements-dev.txt'
       - name: Run tests with pytest
         run: cd ./api_diagnostics && python3 -m pytest tests/ -v
 
@@ -166,7 +159,7 @@ jobs:
         with:
           python-version: '3.14'
           cache: 'pip'
-      - run: cd ./slackbot && pip install -r requirements.txt
+      - run: 'pip install --require-hashes --only-binary=:all: -r slackbot/requirements.txt -r scripts/requirements-dev.txt'
       - name: Check sorting with isort
         run: cd ./slackbot && python3 -m isort . --check-only --multi-line 3 --profile black
       - name: Check formatting with Black
@@ -186,7 +179,7 @@ jobs:
         with:
           python-version: '3.14'
           cache: 'pip'
-      - run: cd ./slackbot && pip install -r requirements.txt
+      - run: 'pip install --require-hashes --only-binary=:all: -r slackbot/requirements.txt -r scripts/requirements-dev.txt'
       - name: Run tests with pytest
         run: cd ./slackbot && python3 -m pytest tests/ -v
 
@@ -202,7 +195,7 @@ jobs:
         with:
           python-version: '3.14'
           cache: 'pip'
-      - run: cd ./speedtest && pip install -r requirements.txt
+      - run: 'pip install --require-hashes --only-binary=:all: -r speedtest/requirements.txt -r scripts/requirements-dev.txt'
       - name: Check sorting with isort
         run: cd ./speedtest && python3 -m isort . --check-only --multi-line 3 --profile black
       - name: Check formatting with Black
@@ -222,6 +215,6 @@ jobs:
         with:
           python-version: '3.14'
           cache: 'pip'
-      - run: cd ./speedtest && pip install -r requirements.txt
+      - run: 'pip install --require-hashes --only-binary=:all: -r speedtest/requirements.txt -r scripts/requirements-dev.txt'
       - name: Run tests with pytest
         run: cd ./speedtest && python3 -m pytest tests/ -v

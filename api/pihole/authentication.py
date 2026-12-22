@@ -1,22 +1,20 @@
-import logging
 from functools import wraps
 from typing import Callable
 
 import requests
-import urllib3
 
 from api.config import Settings
+from api.utils.local_tls import local_request
 
-urllib3.disable_warnings(category=urllib3.exceptions.InsecureRequestWarning)
 
-logger = logging.getLogger(__name__)
+def pihole_request(method: str, url: str, **kwargs) -> requests.Response:
+    return local_request(method, url, Settings.PIHOLE_CA, **kwargs)
 
 
 def _pihole_login() -> str:
     url = f"{Settings.PIHOLE_API_BASE}/api/auth"
-    logger.warning(url)
     data = {"password": Settings.PIHOLE_API_PASSWORD}
-    r = requests.post(url, json=data, verify=False)
+    r = pihole_request("POST", url, json=data)
     r.raise_for_status()
     data = r.json()
     if "error" in data:
@@ -25,14 +23,13 @@ def _pihole_login() -> str:
         raise Exception("Pi-hole login failed: No session token returned")
     if data["session"].get("valid") is False or not data["session"].get("sid"):
         raise Exception("Pi-hole login failed: Unsuccessful status")
-    logger.warning(f"Pi-hole login successful, SID: {data['session']['sid']}")
     return data["session"]["sid"]
 
 
 def _pihole_logout(sid: str) -> None:
     url = f"{Settings.PIHOLE_API_BASE}/api/auth"
     headers = {"X-FTL-SID": sid}
-    r = requests.delete(url, headers=headers, verify=False)
+    r = pihole_request("DELETE", url, headers=headers)
     r.raise_for_status()
 
 

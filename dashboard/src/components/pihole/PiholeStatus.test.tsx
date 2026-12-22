@@ -140,7 +140,9 @@ describe('Pi-hole DNS ad blocking', () => {
 			expect(curve.getAttribute('d')?.match(/M/g)).toHaveLength(1);
 		}
 		expect(chart.querySelectorAll('.recharts-yAxis')).toHaveLength(1);
-		expect(screen.getByText('0')).toBeInTheDocument();
+		expect(
+			screen.getByText('0', { selector: 'svg tspan' })
+		).toBeInTheDocument();
 	});
 
 	it('keeps one card and reserves the chart space while loading', () => {

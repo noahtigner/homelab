@@ -1,0 +1,60 @@
+tls:
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /run/secrets/dashboard_cert
+        keyFile: /run/secrets/dashboard_key
+  options:
+    default:
+      minVersion: VersionTLS12
+
+http:
+  routers:
+    dashboard:
+      rule: 'Host(`{{ env "SERVER_IP" }}`)'
+      middlewares: [private, login, remove-login]
+      service: dashboard
+    api:
+      rule: 'Host(`{{ env "SERVER_IP" }}`) && PathPrefix(`/api/`)'
+      middlewares: [private, login, api-prefix]
+      service: api
+    diagnostics:
+      rule: 'Host(`{{ env "SERVER_IP" }}`) && PathPrefix(`/api/diagnostics/`)'
+      middlewares: [private, login, diagnostics-prefix]
+      service: diagnostics
+  middlewares:
+    private:
+      ipAllowList:
+        sourceRange: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.1/32]
+    login:
+      forwardAuth:
+        address: http://api:8000/_auth
+        authRequestHeaders: [Authorization]
+    remove-login:
+      headers:
+        customRequestHeaders:
+          Authorization: ''
+    api-prefix:
+      stripPrefix:
+        prefixes: [/api]
+    diagnostics-prefix:
+      stripPrefix:
+        prefixes: [/api/diagnostics]
+  services:
+    dashboard:
+      loadBalancer:
+        servers:
+          - url: http://dashboard:5173
+    api:
+      loadBalancer:
+        healthCheck:
+          path: /
+          interval: 10s
+          timeout: 3s
+        servers:
+          - url: 'http://{{ env "PROJECT" }}-api-1:8000'
+          - url: 'http://{{ env "PROJECT" }}-api-2:8000'
+    diagnostics:
+      loadBalancer:
+        servers:
+          - url: http://diagnostics_api:8000

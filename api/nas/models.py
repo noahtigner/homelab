@@ -1,6 +1,6 @@
 from typing import Dict, Literal
 
-from pydantic import AliasChoices, BaseModel, Field, validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator
 
 
 class SynoApiInfo(BaseModel):
@@ -13,7 +13,8 @@ class SynoApiInfoResponse(BaseModel):
     data: Dict[str, SynoApiInfo]
     success: Literal[True]
 
-    @validator("data", pre=True)
+    @field_validator("data", mode="before")
+    @classmethod
     def check_required_keys(cls, v):
         required_keys = {"SYNO.FileStation.List", "SYNO.API.Auth"}
         if not required_keys.issubset(v.keys()):

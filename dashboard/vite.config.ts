@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import validateEnvVars from 'validate-env-vars';
 
-import envConfigSchema from './.env.config';
+import envConfigSchema from './.env.config.ts';
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -16,12 +16,20 @@ export default defineConfig(({ mode }) => ({
 			? [
 					{
 						name: 'validate-env-vars',
-						buildStart: () =>
-							validateEnvVars({
+						buildStart: () => {
+							if (
+								mode === 'production' &&
+								process.env.VITE_API_BASE
+							) {
+								envConfigSchema.parse(process.env);
+								return;
+							}
+							return validateEnvVars({
 								schema: envConfigSchema,
 								envPath: './.env',
-								logVars: true,
-							}),
+								logVars: false,
+							});
+						},
 					},
 				]
 			: []),

@@ -1,0 +1,10 @@
+fastapi>=0.168.4,<1
+google-analytics-data>=0.23.3,<1
+google-auth>=2.63.7,<3
+pandas>=3.1.2,<4
+pydantic>=2.14.4,<3
+redis>=8.2.1,<9
+requests>=2.34.2,<3
+starlette>=1.11.2,<2
+urllib3>=2.8,<3
+uvicorn>=0.58,<1

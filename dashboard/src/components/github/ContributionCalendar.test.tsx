@@ -102,9 +102,10 @@ describe('GitHub contribution calendar', () => {
 		expect(
 			within(grid).getByLabelText('3 contributions on March 5, 2024')
 		).toHaveAttribute('tabindex', '0');
-		expect(
-			within(grid).getByLabelText('0 contributions on February 26, 2024')
-		).toHaveStyle({ backgroundColor: 'var(--muted)' });
+		const inactiveDay = within(grid).getByLabelText(
+			'0 contributions on February 26, 2024'
+		);
+		expect(inactiveDay.style.backgroundColor).toBe('var(--muted)');
 		expect(screen.getByText('Less')).toBeVisible();
 		expect(screen.getByText('More')).toBeVisible();
 	});

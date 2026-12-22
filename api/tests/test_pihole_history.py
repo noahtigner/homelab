@@ -37,17 +37,19 @@ async def test_history_bounds_authentication_and_native_buckets(
     first = {"timestamp": 1_799_914_000, "total": 0, "blocked": 0}
     last = {"timestamp": 1_799_999_800, "total": 20, "blocked": 5}
     get = mocker.patch(
-        "api.pihole.retrieval.requests.get",
+        "requests.Session.request",
         return_value=make_response({"history": [last, first, last], "took": 0.01}),
     )
 
     result = await retrieve_history(history_request)
 
     get.assert_called_once_with(
+        "GET",
         f"{Settings.PIHOLE_API_BASE}/api/history/database",
         params={"from": 1_799_913_600, "until": 1_800_000_000},
         headers={"X-FTL-SID": "test-sid"},
-        verify=False,
+        verify=Settings.PIHOLE_CA,
+        allow_redirects=False,
         timeout=(5, 20),
     )
     assert result.model_dump() == {
@@ -73,7 +75,7 @@ async def test_history_cache_hit_skips_upstream_and_authentication(
     redis.get.side_effect = cached.get
     redis.set.side_effect = set_cached
     get = mocker.patch(
-        "api.pihole.retrieval.requests.get",
+        "requests.Session.request",
         return_value=make_response({"history": []}),
     )
     login = mocker.patch(
@@ -105,9 +107,7 @@ async def test_history_cache_hit_skips_upstream_and_authentication(
 async def test_invalid_history_is_not_cached_and_session_is_closed(
     mocker, history_request, payload
 ):
-    mocker.patch(
-        "api.pihole.retrieval.requests.get", return_value=make_response(payload)
-    )
+    mocker.patch("requests.Session.request", return_value=make_response(payload))
     logout = mocker.patch("api.pihole.authentication._pihole_logout")
 
     with pytest.raises(ValidationError):
@@ -122,7 +122,7 @@ async def test_invalid_history_is_not_cached_and_session_is_closed(
     "error", [requests.exceptions.Timeout, requests.exceptions.ConnectionError]
 )
 async def test_history_network_failure_closes_session(mocker, history_request, error):
-    mocker.patch("api.pihole.retrieval.requests.get", side_effect=error("private"))
+    mocker.patch("requests.Session.request", side_effect=error("private"))
     logout = mocker.patch("api.pihole.authentication._pihole_logout")
 
     with pytest.raises(error):

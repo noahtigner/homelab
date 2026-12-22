@@ -1,10 +1,7 @@
-import logging
 from functools import wraps
 from typing import Annotated, Callable
-from urllib.parse import urlencode
 
 import requests
-import urllib3
 from fastapi import Depends, Request
 
 from api.config import Settings
@@ -15,10 +12,14 @@ from api.nas.models import (
     SynoApiVersions,
 )
 from api.utils.cache import cache
+from api.utils.local_tls import local_request
 
-urllib3.disable_warnings(category=urllib3.exceptions.InsecureRequestWarning)
 
-logger = logging.getLogger(__name__)
+def nas_post(params: dict) -> requests.Response:
+    # DSM accepts form data. Keep passwords and session IDs out of URLs.
+    response = local_request("POST", Settings.NAS_API_BASE, Settings.NAS_CA, data=params)
+    response.raise_for_status()
+    return response
 
 
 @cache("nas:versions", response_model=SynoApiVersions, ttl=60 * 60 * 24 * 7)
@@ -30,12 +31,7 @@ async def retrieve_api_versions(*args, **kwargs) -> SynoApiVersions:
         "query": "SYNO.API.Auth,SYNO.FileStation.,SYNO.Core.System,SYNO.Core.System.Utilization",
     }
 
-    r = requests.post(
-        Settings.NAS_API_BASE,
-        data=params,
-        verify=False,
-    )
-    r.raise_for_status()
+    r = nas_post(params)
 
     ds_api_info = SynoApiInfoResponse(**r.json())
     results = SynoApiVersions(
@@ -63,8 +59,7 @@ def _nas_login(ds_auth_api_version: str) -> str:
         "rememberme": 0,
         "session": "webui",
     }
-    r = requests.get(f"{Settings.NAS_API_BASE}?{urlencode(params)})", verify=False)
-    r.raise_for_status()
+    r = nas_post(params)
     data = SynoApiLoginResponse(**r.json())
     return data.data.sid
 
@@ -76,8 +71,7 @@ def _nas_logout(ds_auth_api_version: str, sid: str) -> None:
         "method": "logout",
         "sid": sid,
     }
-    r = requests.get(f"{Settings.NAS_API_BASE}?{urlencode(params)}", verify=False)
-    r.raise_for_status()
+    r = nas_post(params)
     SynoApiLogoutResponse(**r.json())
 
 
