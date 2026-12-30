@@ -230,7 +230,8 @@ services:
         VITE_SERVER_IP: '${SERVER_IP}'
         VITE_LEETCODE_USERNAME: '${LEETCODE_USERNAME}'
         VITE_GITHUB_USERNAME: '${GITHUB_USERNAME}'
-    volumes: !reset []
+    volumes: !override
+      - indoor_snapshot:/readings:ro
     command: !reset null
     healthcheck:
       test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:5173/']
@@ -330,6 +331,9 @@ services:
 
 volumes:
   postgres_n8n_data:
+  indoor_snapshot:
+    name: homelab_indoor_snapshot
+    external: true
   n8n_data:
 
 networks:

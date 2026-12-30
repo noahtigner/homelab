@@ -1,0 +1,20 @@
+#include <tunables/global>
+profile homelab-ha flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  network,
+  capability,
+  file,
+  umount,
+  signal,
+  ptrace peer=homelab-ha,
+  deny mount,
+  deny /proc/sys/** wklx,
+  deny /proc/{sysrq-trigger,kcore,kmem,mem,keys,timer_list} rwklx,
+  deny /sys/** wklx,
+
+  dbus send bus=system interface=org.freedesktop.DBus
+       member={Hello,AddMatch,RemoveMatch,GetNameOwner,NameHasOwner} peer=(name=org.freedesktop.DBus),
+  dbus receive bus=system peer=(name=org.freedesktop.DBus),
+  dbus send bus=system peer=(name=org.bluez),
+  dbus receive bus=system peer=(label=unconfined),
+}

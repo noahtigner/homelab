@@ -1,0 +1,111 @@
+views:
+  - title: Climate
+    path: climate
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: thermostat
+            entity: climate.nest_learning_thermostat_4th_gen
+            name: Nest
+            features:
+              - type: climate-hvac-modes
+          - type: history-graph
+            title: Humidity · 24 hours
+            hours_to_show: 24
+            entities:
+              - entity: sensor.nest_learning_thermostat_4th_gen_humidity
+                name: Nest
+              - entity: sensor.office_airthings_wave_175558_humidity
+                name: Office
+              - entity: sensor.master_bathroom_dehumdifier_humidity
+                name: Bathroom
+      - type: entities
+        title: Office · Airthings Wave
+        show_header_toggle: false
+        entities:
+          - entity: sensor.office_airthings_wave_175558_temperature
+            name: Temperature
+          - entity: sensor.office_airthings_wave_175558_humidity
+            name: Humidity
+          - entity: sensor.office_airthings_wave_175558_carbon_dioxide
+            name: Carbon dioxide
+          - entity: sensor.office_airthings_wave_175558_volatile_organic_compounds_parts
+            name: VOCs
+          - entity: sensor.office_airthings_wave_175558_radon_1_day_average
+            name: Radon · 24 hours
+          - entity: sensor.office_airthings_wave_175558_radon_longterm_average
+            name: Radon · long term
+          - entity: sensor.office_airthings_wave_175558_battery
+            name: Battery
+      - type: vertical-stack
+        cards:
+          - type: humidifier
+            entity: humidifier.master_bathroom_dehumdifier
+            name: Master bathroom
+          - type: tile
+            entity: fan.master_bathroom_dehumdifier
+            name: Dehumidifier fan
+            features:
+              - type: fan-speed
+          - type: tile
+            entity: binary_sensor.master_bathroom_dehumdifier_temperature_error
+            name: Temperature fault
+  - title: Purifiers
+    path: purifiers
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: tile
+            entity: fan.living_room_vital_100s_series_living_room
+            name: Living room · Vital 100S
+            features: &speed
+              - type: fan-speed
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: sensor.living_room_vital_100s_series_living_room_air_quality
+                name: Air quality
+              - entity: sensor.living_room_vital_100s_series_living_room_pm2_5
+                name: PM2.5
+              - entity: sensor.living_room_vital_100s_series_living_room_filter_lifetime
+                name: Filter life
+      - type: vertical-stack
+        cards:
+          - type: tile
+            entity: fan.office_core_600s_series
+            name: Office · Core 600S
+            features: *speed
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: sensor.office_core_600s_series_air_quality
+                name: Air quality
+              - entity: sensor.office_core_600s_series_pm2_5
+                name: PM2.5
+              - entity: sensor.office_core_600s_series_filter_lifetime
+                name: Filter life
+      - type: vertical-stack
+        cards:
+          - type: tile
+            entity: fan.vital_100s_series_bedroom
+            name: Bedroom · Vital 100S
+            features: *speed
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - entity: sensor.vital_100s_series_bedroom_air_quality
+                name: Air quality
+              - entity: sensor.vital_100s_series_bedroom_pm2_5
+                name: PM2.5
+              - entity: sensor.vital_100s_series_bedroom_filter_lifetime
+                name: Filter life
+      - type: history-graph
+        title: PM2.5 · 24 hours
+        hours_to_show: 24
+        entities:
+          - entity: sensor.living_room_vital_100s_series_living_room_pm2_5
+            name: Living room
+          - entity: sensor.office_core_600s_series_pm2_5
+            name: Office
+          - entity: sensor.vital_100s_series_bedroom_pm2_5
+            name: Bedroom

@@ -1,0 +1,30 @@
+shell_command:
+  publish_indoor: >-
+    python3 -c "import base64,sys,pathlib; p=pathlib.Path('/readings/.tmp'); p.write_bytes(base64.b64decode(sys.argv[1])); p.replace('/readings/indoor.json')" {{ (payload | to_json if payload is mapping else payload) | base64_encode }}
+
+automation:
+  - alias: Publish indoor readings to homelab
+    triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: time_pattern
+        minutes: '*'
+    actions:
+      - action: shell_command.publish_indoor
+        data:
+          payload: >-
+            {% set nest = 'climate.nest_learning_thermostat_4th_gen' %}
+            {% set wave = 'sensor.office_airthings_wave_175558_' %}
+            {% set ns = namespace(rooms=[]) %}
+            {% for room, id in [('Living room','living_room_vital_100s_series_living_room'), ('Office','office_core_600s_series'), ('Bedroom','vital_100s_series_bedroom')] %}
+              {% set ns.rooms = ns.rooms + [dict(room=room, power=states('fan.' ~ id), pm=states('sensor.' ~ id ~ '_pm2_5', with_unit=true), filter=states('sensor.' ~ id ~ '_filter_lifetime', with_unit=true))] %}
+            {% endfor %}
+            {{ dict(time=now().isoformat(), rooms=ns.rooms,
+              temperature=state_attr(nest,'current_temperature'), mode=states(nest),
+              humidity=states('sensor.nest_learning_thermostat_4th_gen_humidity', with_unit=true),
+              bathroom=states('sensor.master_bathroom_dehumdifier_humidity', with_unit=true),
+              dryer=states('humidifier.master_bathroom_dehumdifier'),
+              co2=states(wave ~ 'carbon_dioxide', with_unit=true),
+              voc=states(wave ~ 'volatile_organic_compounds_parts', with_unit=true),
+              radon=states(wave ~ 'radon_1_day_average', with_unit=true),
+              office=states(wave ~ 'temperature', with_unit=true)) | to_json }}

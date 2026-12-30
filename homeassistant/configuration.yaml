@@ -1,0 +1,18 @@
+default_config:
+
+homeassistant:
+  packages:
+    indoor_export: !include export.yaml
+
+lovelace:
+  dashboards:
+    indoor-environment:
+      mode: yaml
+      title: Indoor Environment
+      icon: mdi:home-thermometer-outline
+      show_in_sidebar: true
+      filename: indoor.yaml
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml

@@ -13,6 +13,7 @@ import PlexMediaLibraryCard from '@/components/plex/PlexMediaLibraryCard';
 import PlexActiveSessionsCard from '@/components/plex/PlexActiveSessionsCard';
 import { useGuestMode } from '@/hooks/useGuestMode';
 import LeetCodeActivityCard from '@/components/leetcode/LeetCodeActivityCard';
+import IndoorEnvironment from '@/components/IndoorEnvironment';
 
 function Index() {
 	const { isGuest, toggleGuestMode } = useGuestMode();
@@ -32,6 +33,8 @@ function Index() {
 					<PiholeStatus />
 				</div>
 			</div>
+
+			{!isGuest && <IndoorEnvironment />}
 
 			<div className="col-span-12 sm:col-span-6 md:col-span-4">
 				<NasStorageCard />

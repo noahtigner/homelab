@@ -1,0 +1,50 @@
+name: homelab-home
+
+services:
+  init:
+    image: &ha_image ghcr.io/home-assistant/home-assistant:2026.12.4
+    network_mode: none
+    volumes:
+      - home_config:/config
+    entrypoint: [python, -c]
+    command:
+      - |
+        from pathlib import Path
+        for name, initial in [('automations', '[]'), ('scripts', '{}'), ('scenes', '[]')]:
+            path = Path('/config', name + '.yaml')
+            if not path.exists():
+                path.write_text(initial + '\n')
+
+  homeassistant:
+    image: *ha_image
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TZ: America/Boise
+    volumes:
+      - home_config:/config
+      - ./homeassistant/configuration.yaml:/config/configuration.yaml:ro
+      - ./homeassistant/indoor.yaml:/config/indoor.yaml:ro
+      - ./homeassistant/export.yaml:/config/export.yaml:ro
+      - indoor_snapshot:/readings
+    logging:
+      driver: local
+
+  matter-server:
+    image: ghcr.io/matter-js/matterjs-server@sha256:586a52ccca1f6818f852751c0df6668a5111fc25384bb24478a27b566b994dbb
+    restart: unless-stopped
+    network_mode: host
+    command: [--listen-address, 127.0.0.1, --primary-interface, enp1s0, --disable-dashboard]
+    volumes:
+      - matter_data:/data
+    logging:
+      driver: local
+
+volumes:
+  indoor_snapshot:
+    name: homelab_indoor_snapshot
+  matter_data:
+  home_config:

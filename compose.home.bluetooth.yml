@@ -1,0 +1,6 @@
+services:
+  homeassistant:
+    security_opt: [apparmor=homelab-ha]
+    cap_add: [NET_ADMIN, NET_RAW]
+    volumes:
+      - /run/dbus:/run/dbus:ro
